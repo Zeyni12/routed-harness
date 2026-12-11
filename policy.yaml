@@ -1,0 +1,78 @@
+# Routing policy, as decided by the user on 2026-12-11.
+# POLICY.md says which of these rules the code implements; the rest are listed there as known gaps.
+version: 1.1.0
+
+provider:
+  name: openrouter
+  # The only key passed into the container. No Anthropic or DeepSeek keys.
+  api_key_env: OPENROUTER_API_KEY
+  routing: standard
+
+# Prices are OpenRouter's list prices, USD per million tokens, standard routing, checked 2026-12-11.
+# They are used only for the router's stay-vs-switch estimates. Reported cost must come from
+# OpenRouter's usage data, never from these prices.
+models:
+  A:
+    role: strongest
+    tier: strong
+    id: anthropic/claude-sonnet-5           # Pi: --provider openrouter --model <id>
+    harbor_model: openrouter/anthropic/claude-sonnet-5
+    prices_usd_per_mtok: {input: 2.00, output: 10.00, cache_read: 0.20, cache_write: 2.50}
+    prices_checked: 2026-12-11
+  B:
+    role: cheapest
+    tier: cheap
+    id: deepseek/deepseek-v4.1-flash
+    harbor_model: openrouter/deepseek/deepseek-v4.1-flash
+    prices_usd_per_mtok: {input: 0.30, output: 1.20, cache_read: 0.006, cache_write: 0}
+    prices_checked: 2026-12-11
+
+allowed_models: [A, B]
+
+cost_source: openrouter_usage   # not list prices
+
+configs:
+  A:    {start_model: A, router: off}
+  B:    {start_model: B, router: off}
+  Best: {start_model: B, router: on, max_model: A, floors: on}
+
+floors:
+  # Applied after the engine answers. A floor can only raise the model, never lower it.
+  # Only paths in a session's tool calls decide this; prompt or ticket text never does.
+  - name: protected_paths
+    paths: [payments/, auth/]
+    min_model: A
+    on_trigger_while_on_B: block_tool_call_switch_to_A_and_redo
+
+limits:
+  cost_ceiling_usd_per_task: 3.00
+  on_cost_ceiling: no_discretionary_step_up   # floors still apply
+  latency_target_median_s_per_llm_call: 20
+  on_latency_miss: log_and_report_only        # no routing behaviour
+
+switching:
+  step_up:
+    to: A
+    min_signals: 2
+    signals:
+      - failed_command
+      - failing_tests
+      - same_file_edited: 3
+      - turns_without_progress: 3
+  step_down:
+    to: B
+    after_consecutive_turns_without_signals: 5
+    and_no_protected_path_in_last_turns: 5
+  no_switch:
+    # Applies to discretionary switches only. Floor-forced switches ignore it but still log the estimate.
+    within_calls_of_last_switch: 3
+    when_switch_costs_more_than_stay_over_next_calls: 3
+  price_and_log_before_every_switch: true
+
+off_switch:
+  command: /route off
+  env: ROUTER_ENABLED=0
+  pinned_model: A
+
+on_router_error:
+  fallback_model: A

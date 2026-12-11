@@ -1,0 +1,23 @@
+{
+  "providers": {
+    "openrouter": {
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "apiKey": "OPENROUTER_API_KEY",
+      "api": "openai-completions",
+      "models": [
+        {
+          "id": "anthropic/claude-sonnet-5",
+          "name": "Claude Sonnet 5 (OpenRouter, config A)",
+          "input": ["text"],
+          "cost": { "input": 2.0, "output": 10.0, "cacheRead": 0.2, "cacheWrite": 2.5 }
+        },
+        {
+          "id": "deepseek/deepseek-v4.1-flash",
+          "name": "DeepSeek V4.1 Flash (OpenRouter, config B)",
+          "input": ["text"],
+          "cost": { "input": 0.3, "output": 1.2, "cacheRead": 0.006, "cacheWrite": 0 }
+        }
+      ]
+    }
+  }
+}
