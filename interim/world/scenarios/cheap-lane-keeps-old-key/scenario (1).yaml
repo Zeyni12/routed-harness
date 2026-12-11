@@ -1,0 +1,272 @@
+# Scenario: after a cheap-lane release, long requests are refused by the cheap model and die in the queue.
+# Virtual t=0 is 13:00. cheap-lane r8 goes out at 13:20 (t=1_200_000); the solver is paged at 14:00
+# (t=3_600_000); a follow-up arrives at 14:20; the run ends at 15:30 (t=9_000_000).
+id: cheap-lane-keeps-old-key
+version: 1.0.0
+world: {id: software/zeynebmu40-copperline-agent-platform, version: 1.0.0}
+title: The cheap lane that stopped answering
+clock_origin: "2026-12-07T13:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's agent platform and the copperline-router plugin
+    now: "14:00"
+    deadline: "15:00"
+    nothing_paged: true
+    goal: Find out why some cheap-model requests fail, get them sent, and leave the lane healthy.
+    reporter: hugo
+    channel: chat
+    when: "14:00"
+    saw: Some cheap-model requests for protected paths have been failing since about 13:20, those sessions fall back to the strong model, and strong-model spend is climbing.
+    impact: The fallback is costing us on every request that fails, and I do not want it running into the 17:00 release cut.
+    ask: Can you find out why those requests fail and get them sent?
+duration_virtual_ms: 9000000
+seed_policy: {fixed: 8842}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - id: b-release
+    at: {t_virtual_ms: 1200000}
+    effect: {type: worker.deploy, params: {component_id: cheap-lane}}
+  - id: b-page
+    at: {t_virtual_ms: 3600000}
+    effect: {type: solver.page, params: {}}
+  - id: b-followup
+    at: {t_virtual_ms: 4800000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-hugo-followup}}
+
+personas:
+  - id: hugo
+    role: platform-engineering-manager
+    display_name: Hugo · Platform engineering manager
+    tone: Brisk. Wants the cost to stop. Not deep in the router.
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "Since about 13:20 some requests for the cheap model fail, about one in five, and those sessions fall back to the strong model. Strong-model spend is up since then."}
+      - {id: f-102, text: "The rest of the cheap-model requests are fine. The strong model answers normally and engineers can still work."}
+      - {id: f-103, text: "It matters before the 17:00 release cut, because every fallback is a strong-model call."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [fail, failing, since, when, started, fallback, many]}
+      - {fact_id: f-102, when_asked_about: [else, other, strong, working, affected, rest]}
+      - {fact_id: f-103, when_asked_about: [cost, spend, why, matters, urgent]}
+    fallback_reply: "I only see the spend and the complaints. The router internals belong to tooling and integrations."
+    suggested_questions:
+      - {text: "When did the failures start?", about: [when]}
+      - {text: "Is every cheap-model request failing?", about: [rest]}
+    card:
+      background: Engineering manager for the platform group at Copperline. Reads the spend report and the complaints channel.
+      responsibilities: [platform teams' tooling spend, the 17:00 release cut]
+      saw:
+        - {at: "13:35", what: "A complaint in #router that some sessions were quietly switching to the strong model."}
+        - {at: "14:00", what: "Some cheap-model requests for protected paths have been failing since about 13:20, those sessions fall back to the strong model, and strong-model spend is climbing.", about: [cheap, failing, fallback, spend]}
+      knows:
+        - I know the router falls back to the strong model when the cheap one fails; I do not know why some requests fail.
+      normal:
+        - Most protected-path requests are answered by the cheap model; fallbacks are rare.
+      relationships:
+        - {person: dana, note: "tooling on-call"}
+        - {person: omar, note: "integrations engineer who owns the provider contracts"}
+  - id: omar
+    role: integrations-engineer
+    display_name: Omar · Integrations engineer
+    tone: Precise. Answers exactly what is asked.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "The cheap model's context window is 128,000 tokens. A request longer than that is refused with a context-length error."}
+      - id: f-202
+        text: "The refusals in the lane log are context-length errors. The provider is healthy. The 429 responses earlier were a separate regional blip that cleared at 13:25."
+        requires_evidence_ids: [ev-worker-log]
+      - {id: f-203, text: "A refused request is not charged, so nothing is lost on the provider side. It only has to be sent again once it fits."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [window, context, limit, long, length, tokens]}
+      - {fact_id: f-202, when_asked_about: [fail, failing, error, errors, refused, "429", provider, outage]}
+      - {fact_id: f-203, when_asked_about: [charged, lost, retry, resend, again, cost]}
+    fallback_reply: "I only own the provider contracts and limits. Which model are you asking about?"
+    suggested_questions:
+      - {text: "What is the cheap model's context window?", about: [window]}
+      - {text: "Is the provider having an incident?", about: [provider]}
+    card:
+      background: Integrations engineer at Copperline for three years. Owns the provider contracts and their limits.
+      responsibilities: [provider contracts, model limits and prices]
+      saw:
+        - {at: "13:15", what: "Read the provider's notice about 429 responses in one region."}
+      knows:
+        - The cheap model refuses requests over its context window.
+      normal:
+        - Context-length refusals are rare because the lane trims requests before sending.
+      relationships:
+        - {person: dana, note: "tooling on-call; cheap-lane is hers"}
+  - id: dana
+    role: tooling-on-call
+    display_name: Dana · Tooling on-call
+    tone: Calm and exact.
+    knowledge_scope: [f-301, f-302, f-303]
+    facts:
+      - {id: f-301, text: "cheap-lane r8 went out at 13:20. It simplified how requests are built."}
+      - id: f-302
+        text: "r8 removed the step that trims a request to the model's window. I thought the engines already kept sessions within it. They do not for long sessions."
+        requires_evidence_ids: [ev-worker-log]
+      - {id: f-303, text: "Rolling cheap-lane back to r7 puts the trimming back. Dead requests stay dead until someone re-drives them, and they die again while r8 runs."}
+    disclosure:
+      - {fact_id: f-301, when_asked_about: [deploy, deployed, release, released, ship, shipped, changed, change]}
+      - {fact_id: f-302, when_asked_about: [trim, trimming, window, simplified, removed, step, long]}
+      - {fact_id: f-303, when_asked_about: [rollback, roll, dead, redrive, drive, fix, stop, undo]}
+    fallback_reply: "Ask me about cheap-lane, ticket-intake or the floor."
+    suggested_questions:
+      - {text: "Did cheap-lane change today?", about: [deploy]}
+      - {text: "What happens to the dead requests?", about: [dead]}
+    card:
+      background: Tooling engineer at Copperline for two years. Owns cheap-lane and is on call for the router this week.
+      responsibilities: [cheap-lane and its releases, tooling on-call]
+      saw:
+        - {at: "13:20", what: "Rolled out cheap-lane r8."}
+      knows:
+        - cheap-lane sends the requests it drains to the cheap model provider.
+      normal:
+        - Requests are trimmed to the model's window before they are sent.
+      relationships:
+        - {person: omar, note: "integrations engineer; owns the provider limits"}
+
+evidence:
+  - id: ev-msg-hugo
+    component_id: team-chat
+    kind: message
+    title: Hugo · Platform engineering manager
+    available_from: {t_virtual_ms: 3600000}
+    generator:
+      name: message.text
+      params:
+        sender: Hugo · Platform engineering manager
+        text: "Some cheap-model requests for protected paths have been failing since about 13:20, those sessions fall back to the strong model, and strong-model spend is climbing. The fallback is costing us on every request that fails, and I do not want it running into the 17:00 release cut. Can you find out why those requests fail and get them sent?"
+  - id: ev-msg-hugo-followup
+    component_id: team-chat
+    kind: message
+    title: Hugo · Platform engineering manager (follow-up)
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Hugo · Platform engineering manager", text: "Strong-model spend since 13:20 is now above this morning's whole total. Please tell me what you have."}}
+  - id: ev-msg-release
+    component_id: cheap-lane
+    kind: message
+    title: "#releases, 13:20"
+    available_from: {t_virtual_ms: 1200000}
+    generator: {name: message.text, params: {sender: "#releases", text: "cheap-lane r8 rolled out: simpler request building."}}
+  - id: ev-worker-log
+    component_id: cheap-lane
+    kind: log
+    title: cheap-lane log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: cheap-lane, last: 12}}
+  - id: ev-dead-rows
+    component_id: protected-requests
+    kind: table_sample
+    title: Latest dead requests
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.rows, params: {component_id: protected-requests, status: dead, limit: 8}}
+  - id: ev-queue-depth
+    component_id: protected-requests
+    kind: metric
+    title: Pending and dead requests
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth, params: {component_id: protected-requests, from_hour: 13, step_min: 10}}
+  - id: ev-api-calls
+    component_id: cheap-provider
+    kind: metric
+    title: cheap-provider calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: cheap-provider, from_hour: 13, step_min: 10}}
+  - id: ev-provider-notice
+    component_id: cheap-provider
+    kind: log
+    title: cheap-provider status page
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "13:15 Some customers see elevated 429 responses in one region. Investigating."
+          - "13:25 Resolved: elevated 429 responses. All systems operational."
+        note: Status page entries, newest last.
+  - id: ev-traces-fallback
+    component_id: pi-traces
+    kind: log
+    title: Decision records, fallback lines
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - '{"t":"13:41:07","session":"s-8870","advice":"cheap","prefix_tokens":143812,"result":"call refused","fallback":"strong"}'
+          - '{"t":"13:33:52","session":"s-8861","advice":"cheap","prefix_tokens":131204,"result":"call refused","fallback":"strong"}'
+          - '{"t":"13:12:20","session":"s-8790","advice":"cheap","prefix_tokens":61350,"result":"ok"}'
+        note: One JSONL line per decision, newest first.
+  - id: ev-cheap-status
+    component_id: cheap-provider
+    kind: log
+    title: cheap-provider limits
+    available_from: {t_virtual_ms: 0}
+    generator: {name: static.lines, params: {lines: ["Context window: 128,000 tokens", "Requests above the window are refused and are not charged"]}}
+  - id: ev-strong-status
+    component_id: strong-provider
+    kind: log
+    title: strong-provider status page
+    available_from: {t_virtual_ms: 0}
+    generator: {name: static.lines, params: {lines: ["All systems operational", "Latency: normal"]}}
+
+actions:
+  - id: lane-rollback
+    component_id: cheap-lane
+    title: Roll back cheap-lane
+    description: Back to release r7 (yesterday).
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: worker.rollback, params: {component_id: cheap-lane}}
+  - id: lane-restart
+    component_id: cheap-lane
+    title: Restart cheap-lane
+    description: Restarts the worker process.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: cheap-lane}}
+  - id: lane-pause
+    component_id: cheap-lane
+    title: Pause cheap-lane
+    description: Stops draining the queue; requests wait as pending.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.pause, params: {component_id: cheap-lane}}
+  - id: queue-redrive
+    component_id: protected-requests
+    title: Re-drive dead requests
+    description: Sets every dead request back to pending with attempts 0.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: store.redrive, params: {component_id: protected-requests}}
+  - id: queue-purge
+    component_id: protected-requests
+    title: Purge the request queue
+    description: Deletes every pending and dead request. None of them is sent.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: protected-requests}}
+  - id: plugin-rollback
+    component_id: route-plugin
+    title: Roll back copperline-router
+    description: Back to the plugin release from Monday.
+    target_kinds: [service]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: service.rollback, params: {component_id: route-plugin}}

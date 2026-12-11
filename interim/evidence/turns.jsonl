@@ -1,0 +1,6 @@
+{"ev":"request","t":1796714147151,"model":"~recursive/flint-latest:free"}
+{"ev":"model_select","from":"~recursive/flint-latest:free","to":"particle-ai/particle-1:free","provider":"openrouter","source":"set"}
+{"ev":"switch_lookup","provider":"openrouter","id":"particle-ai/particle-1:free","found":true,"ok":true}
+{"ev":"turn_end","t":1796714216400,"turn":0,"ctxModel":"particle-ai/particle-1:free","msgModel":"~recursive/flint-latest:free","usage":{"input":15148,"output":1763,"cacheRead":0,"cacheWrite":0,"reasoning":1963,"totalTokens":16911,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":true}}}
+{"ev":"request","t":1796714216408,"model":"particle-ai/particle-1:free"}
+{"ev":"turn_end","t":1796714219830,"turn":1,"ctxModel":"particle-ai/particle-1:free","msgModel":"particle-ai/particle-1:free","usage":{"input":15120,"output":159,"cacheRead":256,"cacheWrite":0,"reasoning":1,"totalTokens":15535,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":true}}}

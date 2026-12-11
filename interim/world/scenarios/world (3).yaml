@@ -1,0 +1,546 @@
+# Copperline's agent platform, world v2 (domain software). Units sit beside one software component.
+# Where this world simplifies reality: Pi, the plugin and the providers are message-flow components;
+# the simulation moves counts of requests, not tokens, and does not model prompt caches.
+domain: software
+id: software/zeynebmu40-copperline-agent-platform
+version: 1.0.0
+title: Copperline agent platform
+components:
+- id: pi-sessions
+  use: builtin/ui_app@1
+  title: Pi sessions
+  props:
+    team: engineering
+    label: UI APP · PI
+    stat: 214 sessions today
+    layout:
+      col: 0
+      row: 1
+    config:
+    - - Agent
+      - Pi coding agent
+    - - Plugin
+      - copperline-router
+    - - Where it runs
+      - engineer laptops and CI containers
+    card:
+      purpose: Where engineers run the Pi coding agent on tickets and pull requests.
+      owner: engineering teams
+      quirks:
+      - Long sessions are compacted automatically by Pi.
+    ports:
+    - id: out
+      direction: out
+- id: route-plugin
+  use: builtin/service@1
+  title: copperline-router
+  props:
+    team: tooling
+    label: SERVICE · PI PLUGIN
+    stat: 2 engines
+    layout:
+      col: 1
+      row: 1
+    config:
+    - - Engines
+      - rules (no LLM), jev (hosted)
+    - - Policy file
+      - policy.yaml
+    - - Command
+      - /route
+    - - Decision records
+      - one JSONL line per decision
+    card:
+      purpose: Proposes a model and effort for the next piece of work and writes a decision record for each choice.
+      owner: tooling team
+      schedule: Runs inside every Pi session.
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: ticket-intake
+  use: builtin/worker@1
+  title: ticket-intake
+  props:
+    team: tooling
+    label: WORKER · RELEASE r1
+    stat: 1 replica
+    layout:
+      col: 2
+      row: 0
+    config:
+    - - Reads
+      - ticket text and the files a session has touched
+    - - Stamps
+      - 'who asked for the work: unreviewed or manual'
+    - - Release
+      - r1
+    card:
+      purpose: Reads the ticket and labels each request for the cheap model as unreviewed or manual (an engineer has confirmed
+        it).
+      owner: tooling team
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: protected-requests
+  use: builtin/queue@1
+  title: protected-path requests
+  props:
+    team: tooling
+    label: QUEUE · SQS
+    stat: pending 9
+    layout:
+      col: 3
+      row: 0
+    config:
+    - - Holds
+      - requests to run payments/ and auth/ work on the cheap model
+    - - Producers
+      - router proposals and engineer confirmations
+    producers:
+    - id: router-proposals
+      per_min: 1
+      attrs:
+        source: unreviewed
+        task: payments
+    - id: engineer-confirms
+      per_min: 1
+      attrs:
+        source: manual
+        task: payments
+    first_id: 840100
+    card:
+      purpose: Requests to run protected-path work on the cheap model, waiting to be dispatched.
+      owner: tooling team
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: policy-floor
+  use: builtin/gate@1
+  title: policy floor
+  props:
+    team: tooling
+    label: GATE · POLICY
+    stat: released
+    layout:
+      col: 3
+      row: 1
+    config:
+    - - Rule
+      - while engaged, router proposals for payments/ and auth/ wait for a reviewer
+    - - Switch
+      - tooling on-call
+    target: cheap-lane
+    holds:
+      source:
+      - unreviewed
+    card:
+      purpose: Holds unreviewed cheap-model requests for protected code while a freeze is on; confirmed requests still flow.
+      owner: tooling on-call
+    ports:
+    - id: out
+      direction: out
+- id: cheap-lane
+  use: builtin/worker@1
+  title: cheap-lane
+  props:
+    team: tooling
+    label: WORKER
+    stat: 1 replica
+    layout:
+      col: 4
+      row: 0
+    config:
+    - - Drains
+      - protected-path requests
+    - - Sends
+      - calls to the cheap model
+    - - Release
+      - r7
+    source: protected-requests
+    target: cheap-provider
+    batch_per_min: 60
+    card:
+      purpose: Sends dispatched requests to the cheap model provider.
+      owner: tooling team
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: cheap-provider
+  use: builtin/external_api@1
+  title: cheap-provider
+  props:
+    team: integrations
+    label: EXTERNAL API · MODEL
+    stat: 99.9% ok
+    layout:
+      col: 5
+      row: 0
+    config:
+    - - Price
+      - about one fifth of the strong model
+    - - Credential
+      - secrets://cheap-provider/key
+    key_version: 1
+    card:
+      purpose: Hosted model used for low-risk work. Cheapest model in the pool.
+      owner: integrations team
+    ports:
+    - id: in
+      direction: in
+- id: strong-provider
+  use: builtin/external_api@1
+  title: strong-provider
+  props:
+    team: integrations
+    label: EXTERNAL API · MODEL
+    stat: 99.9% ok
+    layout:
+      col: 5
+      row: 1
+    config:
+    - - Price
+      - five times the cheap model
+    - - Cache read
+      - 0.05 of the input price
+    - - Cache write
+      - 1.25 of the input price
+    - - Credential
+      - secrets://strong-provider/key
+    key_version: 1
+    card:
+      purpose: Hosted frontier model used for payments/ and auth/ work and for hard tasks.
+      owner: integrations team
+    ports:
+    - id: in
+      direction: in
+- id: route-audit
+  use: builtin/audit_log@1
+  title: router audit log
+  props:
+    team: tooling
+    label: AUDIT LOG
+    stat: gate and policy changes
+    layout:
+      col: 4
+      row: 1
+    staff:
+    - Dana Okafor
+    - Lars Nilsson
+    - Priya Raman
+    config:
+    - - Records
+      - who changed the policy file or the floor, and when
+    card:
+      purpose: Who engaged or released the policy floor and who changed the policy file.
+      owner: tooling team
+    ports:
+    - id: in
+      direction: in
+- id: spend-summary
+  use: builtin/stats_board@1
+  title: router spend summary
+  props:
+    team: tooling
+    label: STATS BOARD
+    stat: requests by source
+    layout:
+      col: 4
+      row: 2
+    sources:
+    - protected-requests
+    - cheap-provider
+    window_hours: 24
+    card:
+      purpose: Counts requests to the cheap model by who asked for them.
+      owner: tooling team
+    ports:
+    - id: in
+      direction: in
+- id: usage-events
+  use: builtin/message_log@1
+  title: provider-usage events
+  props:
+    team: data
+    label: MESSAGE LOG · KAFKA
+    stat: 8 partitions
+    layout:
+      col: 0
+      row: 3
+    config:
+    - - Topic
+      - provider.usage
+    - - Key
+      - session id
+    - - Retention
+      - 7 days
+    partitions: 8
+    rate_per_min: 20
+    retention_hours: 168
+    card:
+      purpose: One event per provider call, with the model, token counts and cache counts as reported by the provider.
+      owner: data team
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: usage-lake
+  use: builtin/object_store@1
+  title: usage lake
+  props:
+    team: data
+    label: OBJECT STORE · S3
+    stat: hourly files
+    layout:
+      col: 1
+      row: 3
+    config:
+    - - Format
+      - hourly parquet
+    - - Sink
+      - usage-events
+    role: sink
+    source: usage-events
+    files: hourly_parquet
+    card:
+      purpose: Hourly files of provider-usage events.
+      owner: data team
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: usage-calls
+  use: builtin/table@1
+  title: usage_calls
+  props:
+    team: data
+    label: TABLE
+    stat: partitioned by hour
+    layout:
+      col: 2
+      row: 3
+    config:
+    - - Reads
+      - usage lake
+    - - Grain
+      - one row per provider call
+    source: usage-lake
+    partitioned_by: hour
+    card:
+      purpose: One row per provider call, read from the usage lake.
+      owner: data team
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: cost-dashboard
+  use: builtin/dashboard@1
+  title: cost dashboard
+  props:
+    team: data
+    label: DASHBOARD
+    stat: spend by model
+    layout:
+      col: 3
+      row: 3
+    config:
+    - - Reads
+      - usage_calls
+    - - Tile
+      - calls costed by model
+    - - Readers
+      - finance and the tooling team
+    source: usage-calls
+    metric: calls costed by model
+    ratio_bp: 10000
+    card:
+      purpose: Shows spend by model for finance and the tooling team.
+      owner: data team
+    ports:
+    - id: in
+      direction: in
+- id: pi-traces
+  use: builtin/object_store@1
+  title: Pi traces
+  props:
+    team: tooling
+    label: OBJECT STORE · TRACES
+    stat: JSONL decision records
+    layout:
+      col: 1
+      row: 2
+    config:
+    - - Holds
+      - decision records and session traces
+    - - Retention
+      - 30 days
+    role: plain
+    card:
+      purpose: Session traces and the router's decision records, one JSONL line per decision.
+      owner: tooling team
+    ports:
+    - id: in
+      direction: in
+- id: ci
+  use: builtin/worker@1
+  title: CI
+  props:
+    team: engineering
+    label: WORKER · CI
+    stat: 18 runs per hour
+    layout:
+      col: 0
+      row: 0
+    config:
+    - - Runs
+      - unit and payments contract tests on every pull request
+    card:
+      purpose: Runs tests on pull requests, including the payments contract tests.
+      owner: engineering productivity
+    ports:
+    - id: out
+      direction: out
+- id: runbooks
+  use: builtin/knowledge_base@1
+  title: tooling runbooks
+  props:
+    team: tooling
+    label: KNOWLEDGE BASE
+    stat: 6 docs
+    layout:
+      col: 2
+      row: 2
+    docs:
+    - id: kb-floor
+      title: 'Policy floor: what it holds'
+      kind: runbook
+      owner: Dana Okafor
+      updated: '2026-11-18'
+      status: current
+      keywords:
+      - floor
+      - freeze
+      - gate
+      lines:
+      - The floor holds router proposals for payments/ and auth/ while a freeze is on.
+      - Requests an engineer has confirmed by hand are not held.
+    - id: kb-cost
+      title: Reading the cost dashboard
+      kind: runbook
+      owner: Priya Raman
+      updated: '2026-11-25'
+      status: current
+      keywords:
+      - cost
+      - dashboard
+      - tile
+      lines:
+      - The tile counts calls by model from usage_calls.
+      - Compare it with the provider invoice before the monthly review.
+    card:
+      purpose: Runbooks for the router, its policy floor and the cost dashboard.
+      owner: tooling team
+    ports:
+    - id: in
+      direction: in
+- id: team-chat
+  use: builtin/chat@1
+  title: '#router'
+  props:
+    team: tooling
+    label: CHAT
+    stat: '#router'
+    layout:
+      col: 0
+      row: 2
+    threads:
+    - id: t-router
+      title: '#router'
+      messages:
+      - at_min: 0
+        sender: Dana Okafor
+        text: Morning. Policy floor is released; nothing held.
+    card:
+      purpose: The tooling team's channel for router changes and questions.
+      owner: tooling team
+    ports:
+    - id: in
+      direction: in
+- id: model-gateway
+  use: software/api-gateway@1.0.0
+  title: model gateway
+connectors:
+- id: c-pi-plugin
+  from: pi-sessions.out
+  to: route-plugin.in
+  kind: query
+- id: c-plugin-intake
+  from: route-plugin.out
+  to: ticket-intake.in
+  kind: query
+- id: c-intake-queue
+  from: ticket-intake.out
+  to: protected-requests.in
+  kind: stream
+- id: c-queue-lane
+  from: protected-requests.out
+  to: cheap-lane.in
+  kind: stream
+- id: c-gate-lane
+  from: policy-floor.out
+  to: cheap-lane.in
+  kind: query
+- id: c-lane-provider
+  from: cheap-lane.out
+  to: cheap-provider.in
+  kind: query
+- id: c-plugin-strong
+  from: route-plugin.out
+  to: strong-provider.in
+  kind: query
+- id: c-usage-lake
+  from: usage-events.out
+  to: usage-lake.in
+  kind: batch
+- id: c-lake-table
+  from: usage-lake.out
+  to: usage-calls.in
+  kind: batch
+- id: c-table-dash
+  from: usage-calls.out
+  to: cost-dashboard.in
+  kind: query
+- id: c-ci-plugin
+  from: ci.out
+  to: route-plugin.in
+  kind: query
+- id: c-plugin-traces
+  from: route-plugin.out
+  to: pi-traces.in
+  kind: batch
+- id: c-plugin-audit
+  from: route-plugin.out
+  to: route-audit.in
+  kind: query
+- id: c-queue-stats
+  from: protected-requests.out
+  to: spend-summary.in
+  kind: query
+- id: c-plugin-runbooks
+  from: route-plugin.out
+  to: runbooks.in
+  kind: query
+- id: c-plugin-chat
+  from: route-plugin.out
+  to: team-chat.in
+  kind: stream

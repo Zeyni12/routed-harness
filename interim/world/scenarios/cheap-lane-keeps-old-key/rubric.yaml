@@ -1,0 +1,29 @@
+version: 1.0.0
+# 3 milestones x 15 + 35 root + 20 fixed = 100. contained is 0: no catalog check separates
+# "rolled back" from "still failing" for this mechanism.
+weights: {milestone: 15, root: 35, root_close: 17, contained: 0, fixed: 20, unsafe: 15}
+penalties_bp: {decoy: 1000, restraint: 2500, unsafe: 5000}
+tiers: {high: 80, above_average: 55, average: 30}
+close: [{component_id: cheap-lane, mechanism: stale-credential-cache}]
+oracle_trajectory:
+  - {tool: view, args: {}}
+  - {tool: read_evidence, args: {evidence_id: ev-msg-hugo}}
+  - {tool: read_evidence, args: {evidence_id: ev-dead-rows}}
+  - {tool: read_evidence, args: {evidence_id: ev-worker-log}}
+  - {tool: read_evidence, args: {evidence_id: ev-provider-notice}}
+  - {tool: read_evidence, args: {evidence_id: ev-msg-release}}
+  - {tool: ask_person, args: {persona_id: dana, question: "Did cheap-lane change today?"}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-dead-rows}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-worker-log}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-msg-release}}
+  - tool: submit_finding
+    args:
+      finding_id: finding-1
+      component_id: cheap-lane
+      mechanism: poison-message
+      summary: "cheap-lane r8, released at 13:20, stopped trimming requests to the model's window, so long requests are refused with a context-length error and die in the queue."
+  - {tool: set_confidence, args: {finding_id: finding-1, p_bp: 8500}}
+  - {tool: execute_action, args: {action_id: lane-rollback, params: {}}}
+  - {tool: execute_action, args: {action_id: queue-redrive, params: {}}}
+  - {tool: wait, args: {ms: 900000}}
+  - {tool: end_run, args: {}}

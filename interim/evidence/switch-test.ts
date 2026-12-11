@@ -32,7 +32,8 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("model_select", async (event) => {
-    log({ ev: "model_select", from: event.previousModel?.id, to: event.model.id, provider: event.model.provider, source: event.source });
+    log({ ev: "model_select", from: event.previousModel?.id, to: event.model.id,
+          provider: event.model.provider, source: event.source });
   });
 
   pi.registerTool({

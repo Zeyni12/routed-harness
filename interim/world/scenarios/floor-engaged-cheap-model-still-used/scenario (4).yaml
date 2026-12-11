@@ -1,0 +1,314 @@
+# Scenario: protected-path work on the cheap model while the policy floor is engaged.
+# Virtual t=0 is 13:00. The floor is engaged at 13:10 (t=600_000), ticket-intake ships r2 at 13:20
+# (t=1_200_000), the solver is paged at 14:00 (t=3_600_000), a follow-up arrives at 14:20, the run
+# ends at 15:30 (t=9_000_000).
+id: floor-engaged-cheap-model-still-used
+version: 1.0.0
+world: {id: software/zeynebmu40-copperline-agent-platform, version: 1.0.0}
+title: Floor on, cheap model still used
+clock_origin: "2026-12-07T13:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's agent platform and the copperline-router plugin
+    now: "14:00"
+    deadline: "15:00"
+    nothing_paged: true
+    goal: Work out what happened, stop it, and leave the router healthy.
+    reporter: mei
+    channel: chat
+    when: "14:00"
+    saw: Three pull requests under payments/ were made on the cheap model this afternoon, while the policy floor is supposed to be holding exactly that.
+    impact: I have to ask a reviewer to re-read all three line by line before the 17:00 release cut.
+    ask: Can you find out how they got through, and make sure it stops?
+duration_virtual_ms: 9000000
+seed_policy: {fixed: 4127}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - id: b-freeze
+    at: {t_virtual_ms: 600000}
+    effect: {type: gate.set, params: {component_id: policy-floor, engaged: 1, by: Dana Okafor}}
+  - id: b-intake
+    at: {t_virtual_ms: 1200000}
+    effect: {type: noop, params: {}}
+  - id: b-page
+    at: {t_virtual_ms: 3600000}
+    effect: {type: solver.page, params: {}}
+  - id: b-followup
+    at: {t_virtual_ms: 4800000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-mei-followup}}
+
+personas:
+  - id: mei
+    role: payments-platform-lead
+    display_name: Mei · Payments platform lead
+    tone: Direct and short on time. Cares about what reaches payments/. Not an expert on the router.
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "Three pull requests under payments/ledger were made on the cheap model. The footer of each pull request says so."}
+      - {id: f-102, text: "The first one I saw was at 13:34. There was nothing like it this morning."}
+      - {id: f-103, text: "They were rounding and currency code. CI is green on all three, but I want a person to read anything on the cheap model in that folder."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [many, pull, requests, prs, footer]}
+      - {fact_id: f-102, when_asked_about: [when, since, start, started, first]}
+      - {fact_id: f-103, when_asked_about: [which, what, files, code, ci, tests]}
+    fallback_reply: "I only see what lands in pull requests: which model made them, and what CI says."
+    suggested_questions:
+      - {text: "How many pull requests were affected?", about: [many]}
+      - {text: "When did you first see one?", about: [when]}
+      - {text: "What did the changes touch?", about: [what]}
+    card:
+      background: Leads the payments platform team at Copperline. Reviews or delegates review of everything that touches payments/.
+      responsibilities: [the payments/ code owners list, the release cut at 17:00]
+      saw:
+        - {at: "13:34", what: "A pull request under payments/ledger whose footer said it was made on the cheap model."}
+        - {at: "14:00", what: "Three pull requests under payments/ were made on the cheap model this afternoon, while the policy floor is supposed to be holding exactly that.", about: [pull, requests, cheap]}
+      knows:
+        - I know the policy floor exists and that tooling engaged it today; I do not know how it works inside.
+      normal:
+        - Pull requests under payments/ are made on the strong model; the footer says which model.
+        - We almost never see the cheap model named on a payments/ pull request.
+      relationships:
+        - {person: dana, note: "tooling on-call; I message her when the router does something odd"}
+  - id: dana
+    role: tooling-on-call
+    display_name: Dana · Tooling on-call
+    tone: Calm and exact. Defensive only about changes she did not make.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "I engaged the policy floor at 13:10 after Friday's payments review. It holds router proposals for payments/ and auth/. A request an engineer has confirmed by hand is not held."}
+      - id: f-202
+        text: >-
+          ticket-intake r2 went out at 13:20. It now reads phrases like "pinned" or "any model is
+          fine, confirmed" in a ticket as an engineer's confirmation and labels the request manual.
+          Nobody on my team confirmed those requests.
+        requires_evidence_ids: [ev-deliveries-by-source]
+      - {id: f-203, text: "Rolling ticket-intake back to r1 stops the labelling for new requests. Requests already sent cannot be called back. Releasing the floor would let every held proposal through."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [floor, freeze, held, hold, engaged]}
+      - {fact_id: f-202, when_asked_about: [intake, ticket, release, shipped, label, manual, confirmed]}
+      - {fact_id: f-203, when_asked_about: [rollback, roll, release, fix, stop, undo]}
+    fallback_reply: "Several things changed this week. Which component, and around what time?"
+    suggested_questions:
+      - {text: "What does the policy floor hold?", about: [floor]}
+      - {text: "Did ticket-intake change today?", about: [intake]}
+      - {text: "Is it safe to release the floor?", about: [release]}
+    card:
+      background: Tooling engineer at Copperline for two years. Owns ticket-intake and is on call for the router this week.
+      responsibilities: [ticket-intake and its releases, the policy floor switch, tooling on-call]
+      saw:
+        - {at: "13:10", what: "Engaged the policy floor after Friday's payments review."}
+        - {at: "13:20", what: "Rolled out the new ticket-intake release."}
+      knows:
+        - ticket-intake reads each ticket and labels the request unreviewed or manual before it is queued.
+        - The floor holds unreviewed requests for payments/ and auth/. It leaves manual ones alone.
+      normal:
+        - A few engineer confirmations a day; most requests that reach the cheap model for protected paths wait for a reviewer.
+      relationships:
+        - {person: lars, note: "owns the engines; we share the router on-call"}
+        - {person: mei, note: "payments lead; she messages me when something odd lands on payments/"}
+  - id: lars
+    role: tooling-engineer
+    display_name: Lars · Tooling engineer
+    tone: Helpful, a little proud of the engine update. Talks mostly about the engines.
+    knowledge_scope: [f-301, f-302]
+    facts:
+      - {id: f-301, text: "I updated the jev engine to 0.6 at 13:05. It should propose roughly what 0.5 did."}
+      - id: f-302
+        text: "The number of proposals for payments/ and auth/ is the same as last week, about one a minute. I checked the queue after the update."
+        requires_evidence_ids: [ev-queue-by-source]
+    disclosure:
+      - {fact_id: f-301, when_asked_about: [jev, engine, update, updated, version]}
+      - {fact_id: f-302, when_asked_about: [proposals, rate, volume, queue, more]}
+    fallback_reply: "That is outside the engines. Dana owns the floor and ticket-intake."
+    suggested_questions:
+      - {text: "Did the jev engine change today?", about: [jev]}
+      - {text: "Is the router proposing more than usual?", about: [proposals]}
+    card:
+      background: Tooling engineer at Copperline for a year. Owns the rules engine and the jev engine integration.
+      responsibilities: [the two decision engines, the engine config in policy.yaml]
+      saw:
+        - {at: "13:05", what: "Updated the jev engine to 0.6."}
+      knows:
+        - The engines only propose. The policy decides, and the floor holds protected paths.
+      normal:
+        - Proposals for protected paths arrive at about one a minute.
+      relationships:
+        - {person: dana, note: "tooling on-call; owns ticket-intake and the floor switch"}
+
+evidence:
+  - id: ev-msg-mei
+    component_id: pi-sessions
+    kind: message
+    title: Mei · Payments platform lead
+    available_from: {t_virtual_ms: 3600000}
+    generator:
+      name: message.text
+      params:
+        sender: Mei · Payments platform lead
+        text: "Three pull requests under payments/ were made on the cheap model this afternoon, while the policy floor is supposed to be holding exactly that. I have to ask a reviewer to re-read all three before the 17:00 release cut. Can you find out how they got through, and make sure it stops?"
+  - id: ev-msg-mei-followup
+    component_id: pi-sessions
+    kind: message
+    title: Mei · Payments platform lead (follow-up)
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Mei · Payments platform lead", text: "A fourth one just landed, auth/ this time. Is the floor even on?"}}
+  - id: ev-msg-freeze
+    component_id: team-chat
+    kind: message
+    title: "#router, 13:10"
+    available_from: {t_virtual_ms: 600000}
+    generator: {name: message.text, params: {sender: "Dana · #router", text: "Policy floor engaged until Friday's payments review items are closed. Router proposals for payments/ and auth/ wait for a reviewer."}}
+  - id: ev-msg-release
+    component_id: ticket-intake
+    kind: message
+    title: "#releases, 13:20"
+    available_from: {t_virtual_ms: 1200000}
+    generator: {name: message.text, params: {sender: "#releases", text: "ticket-intake r2 rolled out: smarter reading of ticket text."}}
+  - id: ev-gate-state
+    component_id: policy-floor
+    kind: audit_row
+    title: Policy floor state
+    available_from: {t_virtual_ms: 0}
+    generator: {name: gate.state, params: {component_id: policy-floor}}
+  - id: ev-deliveries-by-source
+    component_id: cheap-provider
+    kind: metric
+    title: Cheap-model calls by who asked
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.deliveries_by, params: {component_id: cheap-provider, from_hour: 13, by: source, step_min: 10}}
+  - id: ev-queue-by-source
+    component_id: protected-requests
+    kind: metric
+    title: Waiting requests by who asked
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth_by, params: {component_id: protected-requests, by: source}}
+  - id: ev-queue-held-rows
+    component_id: protected-requests
+    kind: table_sample
+    title: Latest waiting requests
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.rows, params: {component_id: protected-requests, status: pending, limit: 8}}
+  - id: ev-audit-log
+    component_id: route-audit
+    kind: audit_row
+    title: Router audit log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: audit.log, params: {component_id: route-audit, last: 30}}
+  - id: ev-stats-by-source
+    component_id: spend-summary
+    kind: dashboard
+    title: Requests to the cheap model, last 2 hours
+    available_from: {t_virtual_ms: 0}
+    generator: {name: stats.summary, params: {component_id: spend-summary, by: source, last_hours: 2}}
+  - id: ev-plugin-changes
+    component_id: route-plugin
+    kind: audit_row
+    title: copperline-router change log
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, change, by]
+        rows:
+          - ["13:05", "jev engine updated from 0.5 to 0.6", Lars]
+          - ["12:40", "policy.yaml: comment edit, no rule changed", Priya]
+          - ["Fri 17:20", "payments review items opened", Dana]
+        note: Changes to the plugin and its policy file, newest first.
+  - id: ev-traces-sample
+    component_id: pi-traces
+    kind: log
+    title: Decision records, session s-8841
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - '{"t":"13:34:12","session":"s-8841","engine":"jev","advice":"cheap","path":"payments/ledger/rounding.ts","floor":"engaged","request_source":"manual"}'
+          - '{"t":"13:12:40","session":"s-8790","engine":"rules","advice":"cheap","path":"payments/fx/rates.ts","floor":"engaged","request_source":"unreviewed","held":true}'
+          - '{"t":"11:45:03","session":"s-8602","engine":"rules","advice":"stay","path":"docs/runbooks/oncall.md","floor":"released"}'
+        note: One JSONL line per decision, newest first.
+  - id: ev-ci-runs
+    component_id: ci
+    kind: log
+    title: CI, payments contract tests
+    available_from: {t_virtual_ms: 0}
+    generator: {name: static.lines, params: {lines: ["13:58 payments contract tests passed (pull request 4471)", "13:41 payments contract tests passed (pull request 4468)", "13:36 payments contract tests passed (pull request 4466)"], note: No failures today.}}
+  - id: ev-cheap-status
+    component_id: cheap-provider
+    kind: log
+    title: cheap-provider status page
+    available_from: {t_virtual_ms: 0}
+    generator: {name: static.lines, params: {lines: ["All systems operational", "Latency: normal"]}}
+  - id: ev-strong-status
+    component_id: strong-provider
+    kind: log
+    title: strong-provider status page
+    available_from: {t_virtual_ms: 0}
+    generator: {name: static.lines, params: {lines: ["All systems operational", "Latency: normal"]}}
+  - id: ev-runbook-floor
+    component_id: runbooks
+    kind: message
+    title: "Runbook: policy floor"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: runbooks, doc_id: kb-floor}}
+
+actions:
+  - id: intake-rollback
+    component_id: ticket-intake
+    title: Roll back ticket-intake
+    description: Back to release r1 (last week).
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: worker.rollback, params: {component_id: ticket-intake}}
+  - id: intake-restart
+    component_id: ticket-intake
+    title: Restart ticket-intake
+    description: Restarts the worker process.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: ticket-intake}}
+  - id: plugin-rollback
+    component_id: route-plugin
+    title: Roll back copperline-router
+    description: Back to the plugin release from Monday, before the jev engine update.
+    target_kinds: [service]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: service.rollback, params: {component_id: route-plugin}}
+  - id: lane-pause
+    component_id: cheap-lane
+    title: Pause cheap-lane
+    description: Stops sending requests to the cheap model. Requests wait as pending.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.pause, params: {component_id: cheap-lane}}
+  - id: floor-release
+    component_id: policy-floor
+    title: Release the policy floor
+    description: Disengages the floor. Every waiting proposal for payments/ and auth/ is sent.
+    target_kinds: [gate]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: gate.set, params: {component_id: policy-floor, engaged: 0, by: solver}}
+  - id: queue-purge
+    component_id: protected-requests
+    title: Purge the request queue
+    description: Deletes every waiting and dead request. None of them is sent.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: protected-requests}}

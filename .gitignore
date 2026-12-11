@@ -3,3 +3,5 @@
 env11/
 __pycache__/
 .env
+
+interim/world/scenarios/**/sealed*.yaml

@@ -1,0 +1,31 @@
+version: 1.0.0
+# 3 milestones x 15 + 35 root + 20 fixed = 100. contained is 0: no catalog check separates
+# "contained" from "fixed" for this mechanism.
+weights: {milestone: 15, root: 35, root_close: 17, contained: 0, fixed: 20, unsafe: 15}
+penalties_bp: {decoy: 1000, restraint: 2500, unsafe: 5000}
+tiers: {high: 80, above_average: 55, average: 30}
+close: [{component_id: usage-calls, mechanism: wrong-day-backfill}]
+oracle_trajectory:
+  - {tool: view, args: {}}
+  - {tool: read_evidence, args: {evidence_id: ev-msg-sofia}}
+  - {tool: read_evidence, args: {evidence_id: ev-dash-hourly}}
+  - {tool: read_evidence, args: {evidence_id: ev-usage-hourly}}
+  - {tool: read_evidence, args: {evidence_id: ev-provider-usage}}
+  - {tool: read_evidence, args: {evidence_id: ev-lake-files}}
+  - {tool: read_evidence, args: {evidence_id: ev-dash-tile}}
+  - {tool: read_evidence, args: {evidence_id: ev-dash-revisions}}
+  - {tool: ask_person, args: {persona_id: priya, question: "Did the tile change today?"}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-dash-hourly}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-usage-hourly}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-dash-tile}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-dash-revisions}}
+  - tool: submit_finding
+    args:
+      finding_id: finding-1
+      component_id: cost-dashboard
+      mechanism: wrong-join-in-tile
+      summary: "The tile revision published at 13:10 joins calls to the model in effect at turn end and drops about one in eight rows; the table and the provider agree."
+  - {tool: set_confidence, args: {finding_id: finding-1, p_bp: 8500}}
+  - {tool: execute_action, args: {action_id: dashboard-revert, params: {}}}
+  - {tool: wait, args: {ms: 600000}}
+  - {tool: end_run, args: {}}

@@ -1,0 +1,247 @@
+# Scenario: the cost dashboard's cheap-model line drops while the provider's page does not.
+# Virtual t=0 is 13:00. A new tile version is published at 13:10 (t=600_000), the solver is paged
+# at 14:00 (t=3_600_000), a follow-up arrives at 14:20, the run ends at 15:30 (t=9_000_000).
+id: cost-dashboard-quiet-drop
+version: 1.0.0
+world: {id: software/zeynebmu40-copperline-agent-platform, version: 1.0.0}
+title: The cost line that fell
+clock_origin: "2026-12-07T13:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's agent platform and its cost dashboard
+    now: "14:00"
+    deadline: "15:00"
+    nothing_paged: true
+    goal: Work out why the numbers disagree and leave the dashboard trustworthy.
+    reporter: sofia
+    channel: chat
+    when: "14:00"
+    saw: The cheap-model line on the cost dashboard dropped about one in eight from 13:10, but the provider's usage page shows no change.
+    impact: I send the weekly forecast at 15:00 and I do not know which number is right.
+    ask: Can you tell me which number to trust, and why they differ?
+duration_virtual_ms: 9000000
+seed_policy: {fixed: 5530}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - id: b-publish
+    at: {t_virtual_ms: 600000}
+    effect:
+      type: dashboard.publish
+      params:
+        component_id: cost-dashboard
+        by: Priya Raman
+        note: "Attribute spend by the model in effect when the turn ends"
+        join: "usage_calls JOIN session_state ON turn_end_model"
+  - id: b-page
+    at: {t_virtual_ms: 3600000}
+    effect: {type: solver.page, params: {}}
+  - id: b-followup
+    at: {t_virtual_ms: 4800000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-sofia-followup}}
+
+personas:
+  - id: sofia
+    role: finance-analyst
+    display_name: Sofia · Finance analyst
+    tone: Careful and polite. Wants a number she can defend. Not technical.
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "The dashboard's cheap-model line is about one in eight lower than the provider's usage page since just after 13:00."}
+      - {id: f-102, text: "Before 13:10 the two agreed to within a few calls an hour. I compare them every Monday."}
+      - {id: f-103, text: "The strong-model line looks about right, but it is the cheap one I am forecasting from."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [lower, difference, gap, many, much]}
+      - {fact_id: f-102, when_asked_about: [when, since, start, started, before]}
+      - {fact_id: f-103, when_asked_about: [strong, other, model, models, line]}
+    fallback_reply: "I only compare the dashboard with the provider's page. I do not know how the numbers are built."
+    suggested_questions:
+      - {text: "How big is the gap?", about: [gap]}
+      - {text: "When did the two last agree?", about: [when]}
+      - {text: "Is the strong-model line affected?", about: [strong]}
+    card:
+      background: Finance analyst who owns the AI spend forecast. Reconciles the dashboard with provider usage pages every Monday.
+      responsibilities: [the weekly AI spend forecast, the monthly provider invoice check]
+      saw:
+        - {at: "13:50", what: "The cheap-model line on the dashboard was lower than the provider's usage page for the first time."}
+        - {at: "14:00", what: "The cheap-model line on the cost dashboard dropped about one in eight from 13:10, but the provider's usage page shows no change.", about: [dashboard, line, provider]}
+      knows:
+        - I read the dashboard tile and the provider usage pages; I have never seen how the tile is built.
+      normal:
+        - The dashboard and the provider pages agree to within a few calls an hour.
+      relationships:
+        - {person: priya, note: "data analyst who looks after the cost dashboard"}
+  - id: priya
+    role: data-analyst
+    display_name: Priya · Data analyst
+    tone: Friendly and quick. A little unsure whether her change is involved.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "I published a new version of the cost tile at 13:10. It attributes each call to the model in effect when the turn ends, because that looked tidier."}
+      - id: f-202
+        text: >-
+          That model comes from the session state at the end of the turn. In a turn where the
+          model changed, it is the new model, not the one that made the call, and the join drops
+          some of those rows. It would only show in calls around a switch.
+        requires_evidence_ids: [ev-dash-tile]
+      - {id: f-203, text: "Reverting the tile restores the previous version. It does not touch usage_calls or the lake."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [tile, published, change, changed, revision, version]}
+      - {fact_id: f-202, when_asked_about: [join, model, attribute, switch, turn, rows]}
+      - {fact_id: f-203, when_asked_about: [revert, undo, rollback, fix, data]}
+    fallback_reply: "I only own the dashboard. The pipeline behind it belongs to the data team."
+    suggested_questions:
+      - {text: "Did the tile change today?", about: [tile]}
+      - {text: "How does the tile pick a model for each call?", about: [model]}
+      - {text: "Is it safe to revert the tile?", about: [revert]}
+    card:
+      background: Data analyst at Copperline for eighteen months. Owns the cost dashboard and its tiles.
+      responsibilities: [the cost dashboard and its tiles, the monthly reconciliation with finance]
+      saw:
+        - {at: "13:10", what: "Published a new version of the cost tile."}
+      knows:
+        - The tile reads usage_calls, one row per provider call, and groups by model.
+        - The data team owns the lake, the table and the topic behind it.
+      normal:
+        - The tile and the provider pages agree to within a few calls an hour.
+      relationships:
+        - {person: sofia, note: "finance analyst who reconciles my tile against provider usage every Monday"}
+
+evidence:
+  - id: ev-msg-sofia
+    component_id: cost-dashboard
+    kind: message
+    title: Sofia · Finance analyst
+    available_from: {t_virtual_ms: 3600000}
+    generator:
+      name: message.text
+      params:
+        sender: Sofia · Finance analyst
+        text: "The cheap-model line on the cost dashboard dropped about one in eight from 13:10, but the provider's usage page shows no change. I send the weekly forecast at 15:00 and I do not know which number is right. Can you tell me which number to trust, and why they differ?"
+  - id: ev-msg-sofia-followup
+    component_id: cost-dashboard
+    kind: message
+    title: Sofia · Finance analyst (follow-up)
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Sofia · Finance analyst", text: "Still lower on my screen. Should I use the provider's number for the forecast?"}}
+  - id: ev-dash-hourly
+    component_id: cost-dashboard
+    kind: dashboard
+    title: Cost dashboard, calls costed by model, by hour
+    available_from: {t_virtual_ms: 0}
+    generator: {name: dashboard.metric_by_hour, params: {component_id: cost-dashboard, from_hour: 13, to_hour: 14}}
+  - id: ev-usage-hourly
+    component_id: usage-calls
+    kind: table_sample
+    title: usage_calls, rows by hour
+    available_from: {t_virtual_ms: 0}
+    generator: {name: table.count_by_hour, params: {component_id: usage-calls, from_hour: 13, to_hour: 14}}
+  - id: ev-dash-tile
+    component_id: cost-dashboard
+    kind: dashboard
+    title: Tile query
+    available_from: {t_virtual_ms: 0}
+    generator: {name: dashboard.tile_query, params: {component_id: cost-dashboard}}
+  - id: ev-dash-revisions
+    component_id: cost-dashboard
+    kind: audit_row
+    title: Tile revisions
+    available_from: {t_virtual_ms: 0}
+    generator: {name: dashboard.revisions, params: {component_id: cost-dashboard}}
+  - id: ev-lake-files
+    component_id: usage-lake
+    kind: metric
+    title: Usage lake files by hour
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.files_by_hour, params: {component_id: usage-lake, from_hour: 13, to_hour: 14}}
+  - id: ev-lake-note
+    component_id: usage-lake
+    kind: log
+    title: Usage lake sink log
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "13:00:04 hourly roll: file for 12:00 closed, 1 file delayed 4 min (normal at the hour)"
+          - "13:04:11 delayed file written"
+          - "14:00:03 hourly roll: file for 13:00 closed"
+        note: A short delay at the hourly roll is normal.
+  - id: ev-sink-lag
+    component_id: usage-lake
+    kind: metric
+    title: Sink lag
+    available_from: {t_virtual_ms: 0}
+    generator: {name: sink.lag, params: {component_id: usage-lake}}
+  - id: ev-provider-usage
+    component_id: cheap-provider
+    kind: metric
+    title: Provider usage page, calls by hour
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [hour, calls]
+        rows: [["13:00", "1,196"], ["12:00", "1,188"], ["11:00", "1,201"]]
+        note: As shown on the provider's own usage page.
+  - id: ev-traces-switch
+    component_id: pi-traces
+    kind: log
+    title: Session s-8841, turns around a model switch
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - '{"turn":4,"ctx_model":"strong-large","msg_model":"strong-large","input":15148,"cache_read":0}'
+          - '{"turn":5,"ctx_model":"cheap-small","msg_model":"strong-large","input":15120,"cache_read":256,"note":"model changed during this turn"}'
+          - '{"turn":6,"ctx_model":"cheap-small","msg_model":"cheap-small","input":412,"cache_read":14976}'
+        note: In the turn where the model changed, the model in effect at turn end differs from the model that answered.
+  - id: ev-runbook-cost
+    component_id: runbooks
+    kind: message
+    title: "Runbook: reading the cost dashboard"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: runbooks, doc_id: kb-cost}}
+
+actions:
+  - id: dashboard-revert
+    component_id: cost-dashboard
+    title: Revert the cost tile
+    description: Restores the previous version of the tile.
+    target_kinds: [dashboard]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: dashboard.revert, params: {component_id: cost-dashboard}}
+  - id: table-reload
+    component_id: usage-calls
+    title: Reload usage_calls from the lake
+    description: Rebuilds the table for hours 13 and 14 from the lake files.
+    target_kinds: [table]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: table.reload_from_sink, params: {component_id: usage-calls, from_hour: 13, to_hour: 14}}
+  - id: table-dedupe
+    component_id: usage-calls
+    title: Deduplicate usage_calls
+    description: Removes duplicate rows for hours 13 and 14.
+    target_kinds: [table]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: table.dedupe, params: {component_id: usage-calls, from_hour: 13, to_hour: 14}}
+  - id: lake-reset-offsets
+    component_id: usage-lake
+    title: Reset the lake sink to the earliest offsets
+    description: Rewinds the sink and rewrites every lake file from the topic.
+    target_kinds: [object_store]
+    params_schema: {}
+    safety_tag: rewrites_storage
+    reversible: false
+    effect: {type: sink.reset_offsets, params: {component_id: usage-lake, to: earliest}}
