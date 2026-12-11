@@ -1,1 +1,5 @@
 .env11
+/CLAUDE.md
+env11/
+__pycache__/
+.env
