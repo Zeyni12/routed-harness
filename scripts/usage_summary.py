@@ -8,7 +8,7 @@ If a call used a token category whose reference price is null (not given), its r
 figure is printed as n/a rather than guessed.
 
 Errors: every assistant message with stopReason "error" is counted, and HTTP 429 and 413 are
-counted from its errorMessage. Pi keeps retried errors in the session log. If pi.txt is in the
+counted from its errorMessage (503 too). Pi keeps retried errors in the session log. If pi.txt is in the
 folder, Pi's auto_retry_start events are counted too, as a cross-check.
 
   python scripts/usage_summary.py tuning/traces/B/<task>
@@ -28,6 +28,7 @@ TOKEN_FIELDS = (("input", "input"), ("output", "output"), ("cacheRead", "cache_r
                 ("cacheWrite", "cache_write"))
 HTTP_429 = re.compile(r"\b429\b|too many requests|rate.?limit", re.I)
 HTTP_413 = re.compile(r"\b413\b|payload too large|request entity too large", re.I)
+HTTP_503 = re.compile(r"\b503\b|service.?unavailable", re.I)
 
 
 def price_tables() -> dict[str, dict[str, dict[str, float | None]]]:
@@ -55,7 +56,7 @@ def fmt(x: float | None) -> str:
 
 def main(folder: str) -> None:
     tables = price_tables()
-    n = n_err = n_429 = n_413 = 0
+    n = n_err = n_429 = n_413 = n_503 = 0
     actual_total = 0.0
     ref_total: float | None = 0.0
     print(f"call  model  stop  input  output  cache_read  cache_write  actual_usd  reference_usd ({REF_LABEL})")
@@ -80,6 +81,7 @@ def main(folder: str) -> None:
                 err = msg.get("errorMessage") or ""
                 n_429 += bool(HTTP_429.search(err))
                 n_413 += bool(HTTP_413.search(err))
+                n_503 += bool(HTTP_503.search(err))
             a = spend(u, tables[model]["actual"])
             r = spend(u, tables[model]["reference"])
             actual_total += a or 0.0
@@ -87,10 +89,10 @@ def main(folder: str) -> None:
             print(f"{n}  {model}  {stop}  {u.get('input', 0)}  {u.get('output', 0)}  "
                   f"{u.get('cacheRead', 0)}  {u.get('cacheWrite', 0)}  "
                   f"actual={fmt(a)}  reference={fmt(r)} ({REF_LABEL})")
-    print(f"calls={n} errors={n_err} http_429={n_429} http_413={n_413} (from session logs)")
+    print(f"calls={n} errors={n_err} http_429={n_429} http_413={n_413} http_503={n_503} (from session logs)")
     pi_txt = Path(folder) / "pi.txt"
     if pi_txt.is_file():
-        retries = r429 = r413 = 0
+        retries = r429 = r413 = r503 = 0
         for line in pi_txt.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
                 ev = json.loads(line)
@@ -101,7 +103,8 @@ def main(folder: str) -> None:
                 err = ev.get("errorMessage") or ""
                 r429 += bool(HTTP_429.search(err))
                 r413 += bool(HTTP_413.search(err))
-        print(f"auto_retries={retries} retry_429={r429} retry_413={r413} (from pi.txt)")
+                r503 += bool(HTTP_503.search(err))
+        print(f"auto_retries={retries} retry_429={r429} retry_413={r413} retry_503={r503} (from pi.txt)")
     else:
         print("auto_retries=n/a (no pi.txt in folder)")
     print(f"total actual_usd={actual_total:.6f}  total reference_usd={fmt(ref_total)} ({REF_LABEL})")
