@@ -1,35 +1,45 @@
-# Routing policy, as decided by the user on 2026-12-11.
+# Routing policy, as decided by the user on 2026-12-11; model pair switched to free routes 2026-12-12.
 # POLICY.md says which of these rules the code implements; the rest are listed there as known gaps.
-version: 1.1.0
+version: 1.2.0
 
-provider:
-  name: openrouter
-  # The only key passed into the container. No Anthropic or DeepSeek keys.
-  api_key_env: OPENROUTER_API_KEY
-  routing: standard
+# Two providers, one key each. These are the only keys passed into the container.
+providers:
+  gemini:
+    # Google AI Studio, generateContent API. In Pi this is a custom provider named "gemini"
+    # (pi/models.json), because Harbor passes --provider gemini for gemini/<model>.
+    api_key_env: GEMINI_API_KEY
+    api: google-generative-ai
+  openrouter:
+    api_key_env: OPENROUTER_API_KEY
+    routing: standard
 
-# Prices are OpenRouter's list prices, USD per million tokens, standard routing, checked 2026-12-11.
-# They are used only for the router's stay-vs-switch estimates. Reported cost must come from
-# OpenRouter's usage data, never from these prices.
+# Both routes are free: actual price is 0.
+# reference_prices_usd_per_mtok are what the same tokens would cost at a paid price. They are
+# used for the router's stay-vs-switch estimates and for "reference spend", which is reported
+# next to actual spend and labelled "reference, not money saved". null = price not given.
 models:
   A:
     role: strongest
     tier: strong
-    id: anthropic/claude-sonnet-5           # Pi: --provider openrouter --model <id>
-    harbor_model: openrouter/anthropic/claude-sonnet-5
-    prices_usd_per_mtok: {input: 2.00, output: 10.00, cache_read: 0.20, cache_write: 2.50}
-    prices_checked: 2026-12-11
+    provider: gemini
+    id: gemini-4-hydrogen                   # Pi: --provider gemini --model <id>
+    harbor_model: gemini/gemini-4-hydrogen
+    actual_prices_usd_per_mtok: {input: 0, output: 0, cache_read: 0, cache_write: 0}
+    reference_prices_usd_per_mtok: {input: 1.50, output: 7.50, cache_read: 0.075, cache_write: null}
+    reference_prices_source: user-supplied, 2026-12-12
   B:
     role: cheapest
     tier: cheap
-    id: deepseek/deepseek-v4.1-flash
-    harbor_model: openrouter/deepseek/deepseek-v4.1-flash
-    prices_usd_per_mtok: {input: 0.30, output: 1.20, cache_read: 0.006, cache_write: 0}
-    prices_checked: 2026-12-11
+    provider: openrouter
+    id: nvidia/nemotron-3-ultra-550b-a55b:free
+    harbor_model: openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
+    actual_prices_usd_per_mtok: {input: 0, output: 0, cache_read: 0, cache_write: 0}
+    reference_prices_usd_per_mtok: {input: 0.50, output: 2.20, cache_read: null, cache_write: null}
+    reference_prices_source: OpenRouter paid listing of the same model, checked 2026-12-12
 
 allowed_models: [A, B]
 
-cost_source: openrouter_usage   # not list prices
+cost_source: tokens_x_prices   # actual = Pi-reported tokens x actual prices; reference = tokens x reference prices
 
 configs:
   A:    {start_model: A, router: off}
