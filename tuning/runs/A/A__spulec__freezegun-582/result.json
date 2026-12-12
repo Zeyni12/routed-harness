@@ -1,9 +1,9 @@
 {
     "schema_version": 1,
-    "id": "733458c0-3b2e-46b5-9010-5a0e20d029f6",
-    "started_at": "2026-12-12T12:18:19.971779",
-    "updated_at": "2026-12-12T12:24:58.493395",
-    "finished_at": "2026-12-12T12:24:58.493395",
+    "id": "e8285406-447c-4cdd-a402-537acf8ede43",
+    "started_at": "2026-12-12T14:31:51.364412",
+    "updated_at": "2026-12-12T14:38:20.815446",
+    "finished_at": "2026-12-12T14:38:20.815446",
     "n_total_trials": 1,
     "stats": {
         "n_completed_trials": 1,
@@ -21,7 +21,7 @@
                 "reward_stats": {},
                 "exception_stats": {
                     "AgentSetupTimeoutError": [
-                        "spulec__freezegun-582__KuPM6aE"
+                        "spulec__freezegun-582__9W88b2g"
                     ]
                 }
             }
