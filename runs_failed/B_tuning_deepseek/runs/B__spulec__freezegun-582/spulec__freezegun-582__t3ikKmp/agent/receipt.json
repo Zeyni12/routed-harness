@@ -1,0 +1,32 @@
+{
+  "generated_at": "2026-12-11T22:09:18.499Z",
+  "reason": "agent_end",
+  "mode": "off",
+  "baseline_model": {
+    "provider": "openrouter",
+    "id": "deepseek/deepseek-v4.1-flash"
+  },
+  "active_model": {
+    "provider": "openrouter",
+    "id": "deepseek/deepseek-v4.1-flash"
+  },
+  "decision_count": 1,
+  "switch_count": 0,
+  "tokens": {
+    "uncached_input": 4135,
+    "cached_input": 160014,
+    "output": 4064
+  },
+  "estimated_cost_saved_usd": 0,
+  "sensitive_paths_observed": [
+    "/testbed/freezegun/freezegun/api.py",
+    "api.py",
+    "freezegun/api.py",
+    "/testbed/freezegun/api.py",
+    "setup.py",
+    "/tmp/test_repro.py",
+    "tests/test_datetimes.py",
+    "/testbed/tests/test_class_decorator.py",
+    "/testbed/tests/test_datetimes.py"
+  ]
+}

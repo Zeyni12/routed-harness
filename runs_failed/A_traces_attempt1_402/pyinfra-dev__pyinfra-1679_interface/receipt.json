@@ -1,0 +1,22 @@
+{
+  "generated_at": "2026-12-11T23:03:49.344Z",
+  "reason": "agent_end",
+  "mode": "off",
+  "baseline_model": {
+    "provider": "openrouter",
+    "id": "anthropic/claude-sonnet-5"
+  },
+  "active_model": {
+    "provider": "openrouter",
+    "id": "anthropic/claude-sonnet-5"
+  },
+  "decision_count": 1,
+  "switch_count": 0,
+  "tokens": {
+    "uncached_input": 0,
+    "cached_input": 0,
+    "output": 0
+  },
+  "estimated_cost_saved_usd": 0,
+  "sensitive_paths_observed": []
+}
